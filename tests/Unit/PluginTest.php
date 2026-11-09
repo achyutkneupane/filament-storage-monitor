@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AchyutN\FilamentStorageMonitor\Calculators\BucketCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\CachingCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\CapacityCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\DirectoryCalculator;
@@ -11,7 +12,9 @@ use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
 use AchyutN\FilamentStorageMonitor\Support\Path;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
+use RuntimeException;
 use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
 
 test('plugin can store multiple disks', function () {
@@ -31,8 +34,8 @@ test('laravelDisk() with an unknown disk adds a disk with an error', function ()
         ->and($plugin->getDisks()->first()->getPath())->toBe('missing-disk');
 });
 
-test('laravelDisk() with a disk lacking a root key adds a disk with an error', function () {
-    config()->set('filesystems.disks.rootless', ['driver' => 's3', 'bucket' => 'example']);
+test('laravelDisk() with a local disk lacking a root key adds a disk with an error', function () {
+    config()->set('filesystems.disks.rootless', ['driver' => 'local']);
 
     $plugin = FilamentStorageMonitor::make()->laravelDisk('rootless');
 
@@ -45,6 +48,143 @@ test('laravelDisk() with an unknown disk throws in strict mode', function () {
     $this->expectException(InvalidArgumentException::class);
 
     FilamentStorageMonitor::make()->throwException()->laravelDisk('missing-disk');
+});
+
+test('laravelDisk() monitors an s3 disk', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'key' => 'test',
+        'secret' => 'test',
+        'region' => 'us-east-1',
+        'bucket' => 'test-bucket',
+        'root' => '',
+    ]);
+
+    $disk = Storage::fake('s3');
+    $disk->put('one.bin', str_repeat('a', 1024));
+    $disk->put('nested/two.bin', str_repeat('b', 2048));
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('s3');
+
+    $monitored = $plugin->getDisks()->first();
+
+    expect($monitored->hasError())->toBeFalse()
+        ->and($monitored->getPath())->toBe('s3://test-bucket')
+        ->and($monitored->getCalculator())->toBeInstanceOf(BucketCalculator::class)
+        ->and($monitored->getCalculator()->getUsedSpace())->toBe(3072.0)
+        ->and($monitored->getCalculator()->getTotalSpace())->toBe(0.0);
+});
+
+test('laravelDisk() applies a capacity to an s3 disk', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'bucket' => 'test-bucket',
+        'root' => '',
+    ]);
+
+    Storage::fake('s3');
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('s3', capacity: '1M');
+
+    $calculator = $plugin->getDisks()->first()->getCalculator();
+
+    expect($calculator)->toBeInstanceOf(CapacityCalculator::class)
+        ->and($calculator->getTotalSpace())->toBe(1048576.0)
+        ->and($calculator->getUsedSpace())->toBe(0.0);
+});
+
+test('laravelDisk() includes the s3 root as a path prefix', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'bucket' => 'test-bucket',
+        'root' => 'media',
+    ]);
+
+    Storage::fake('s3');
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('s3');
+
+    expect($plugin->getDisks()->first()->getPath())->toBe('s3://test-bucket/media');
+});
+
+test('laravelDisk() with an s3 disk lacking a bucket adds an error', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'root' => '',
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('s3');
+
+    expect($plugin->getDisks()->first()->hasError())->toBeTrue();
+});
+
+test('laravelDisk() with an s3 disk lacking a bucket throws in strict mode', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'root' => '',
+    ]);
+
+    $this->expectException(InvalidArgumentException::class);
+
+    FilamentStorageMonitor::make()->throwException()->laravelDisk('s3');
+});
+
+test('laravelDisk() with an invalid s3 capacity adds an error', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'bucket' => 'test-bucket',
+    ]);
+
+    Storage::fake('s3');
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('s3', capacity: '10X');
+
+    expect($plugin->getDisks()->first()->hasError())->toBeTrue();
+});
+
+test('laravelDisk() handles a misconfigured s3 driver without throwing', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'bucket' => 'test-bucket',
+    ]);
+
+    Storage::shouldReceive('disk')->andThrow(new RuntimeException('adapter missing'));
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('s3');
+
+    expect($plugin->getDisks()->first()->hasError())->toBeTrue()
+        ->and($plugin->getDisks()->first()->getError())->toBe('adapter missing');
+});
+
+test('laravelDisk() rethrows a misconfigured s3 driver in strict mode', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'bucket' => 'test-bucket',
+    ]);
+
+    Storage::shouldReceive('disk')->andThrow(new RuntimeException('adapter missing'));
+
+    $this->expectException(RuntimeException::class);
+    $this->expectExceptionMessage('adapter missing');
+
+    FilamentStorageMonitor::make()->throwException()->laravelDisk('s3');
+});
+
+test('items with a calculator skip local path validation', function () {
+    Storage::fake('s3');
+
+    $plugin = FilamentStorageMonitor::make()->cacheResults(false)
+        ->add(
+            Disk::make('remote')
+                ->path('remote-bucket')
+                ->calculator(new BucketCalculator(Storage::disk('s3')->getDriver()))
+        );
+
+    expect($plugin->getDisks()->first()->hasError())->toBeFalse();
 });
 
 test('plugin has a unique identifier', function () {

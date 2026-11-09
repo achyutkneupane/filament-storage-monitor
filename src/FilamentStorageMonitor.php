@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AchyutN\FilamentStorageMonitor;
 
+use AchyutN\FilamentStorageMonitor\Calculators\BucketCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\CachingCalculator;
 use AchyutN\FilamentStorageMonitor\Concerns\CachesResults;
 use AchyutN\FilamentStorageMonitor\Concerns\CanBeHidden;
@@ -21,9 +22,12 @@ use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
+use Throwable;
 
 final class FilamentStorageMonitor implements Plugin
 {
@@ -128,6 +132,7 @@ final class FilamentStorageMonitor implements Plugin
         string|array|Closure|null $color = null,
         string|BackedEnum|Htmlable|Closure|null $icon = null,
         bool|Closure $isVisible = true,
+        int|float|string|null $capacity = null,
     ): self {
         /** @var array<string, mixed>|null $config */
         $config = config("filesystems.disks.{$name}");
@@ -138,6 +143,10 @@ final class FilamentStorageMonitor implements Plugin
             $this->abortIfStrict($isStrict, $error);
 
             return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error));
+        }
+
+        if (($config['driver'] ?? null) === 's3') {
+            return $this->addS3Disk($name, $config, $label, $color, $icon, $isVisible, $capacity);
         }
 
         $root = $config['root'] ?? null;
@@ -176,6 +185,49 @@ final class FilamentStorageMonitor implements Plugin
     public function boot(Panel $panel): void
     {
         //
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @param  string|array<string>|Closure|null  $color
+     */
+    private function addS3Disk(
+        string $name,
+        array $config,
+        string|Closure|null $label,
+        string|array|Closure|null $color,
+        string|BackedEnum|Htmlable|Closure|null $icon,
+        bool|Closure $isVisible,
+        int|float|string|null $capacity,
+    ): self {
+        $bucket = $config['bucket'] ?? null;
+
+        if (! is_string($bucket) || trim($bucket) === '') {
+            $error = __('filament-storage-monitor::plugin.errors.bucket_not_found', ['name' => $name]);
+            $this->abortIfStrict($this->isStrict(), $error);
+
+            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error));
+        }
+
+        $prefix = is_string($config['root'] ?? null) ? trim($config['root'], '/') : '';
+        $path = 's3://'.$bucket.($prefix !== '' ? '/'.$prefix : '');
+
+        try {
+            /** @var FilesystemAdapter $disk */
+            $disk = Storage::disk($name);
+        } catch (Throwable $e) {
+            if ($this->isStrict()) {
+                throw $e;
+            }
+
+            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path, error: $e->getMessage()));
+        }
+
+        return $this->add(
+            $this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path)
+                ->calculator(new BucketCalculator($disk->getDriver()))
+                ->capacity($capacity)
+        );
     }
 
     /**
@@ -221,7 +273,7 @@ final class FilamentStorageMonitor implements Plugin
     {
         $path = $item->getPath();
 
-        if ($item->hasError() || is_dir($path)) {
+        if ($item->hasError() || $item->hasCalculator() || is_dir($path)) {
             return;
         }
 
