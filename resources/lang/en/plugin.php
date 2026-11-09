@@ -14,5 +14,6 @@ return [
         'root_not_found' => 'Root path not found in disk [:name].',
         'invalid_path' => 'The path [:path] is not a valid directory.',
         'path_required' => 'A path is required for [:name].',
+        'invalid_capacity' => 'The capacity [:value] is not valid. Use bytes or K/M/G/T/P, e.g. 10G.',
     ],
 ];
