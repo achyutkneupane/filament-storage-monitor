@@ -24,37 +24,43 @@
                     :truncate-path="$truncatePath"
                 />
             </div>
-            <div class="fi-storage-monitor-percentage"
-                 style="{{ get_color_css_variables($disk['progressColor'], [500, 600]) }}">
-                {{ number_format($disk['percentage'], 1) }}%
-            </div>
+            @if ($disk['hasCapacity'])
+                <div class="fi-storage-monitor-percentage"
+                     style="{{ get_color_css_variables($disk['progressColor'], [500, 600]) }}">
+                    {{ number_format($disk['percentage'], 1) }}%
+                </div>
+            @endif
         </div>
 
-        <div class="fi-storage-monitor-progress-container">
-            <div class="fi-storage-monitor-progress-bg">
-                <div
-                    class="fi-storage-monitor-progress-bar"
-                    role="progressbar"
-                    aria-valuenow="{{ $disk['percentage'] }}"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    style="{{ get_color_css_variables($disk['progressColor'], [500, 600]) }}; width: {{ $disk['percentage'] }}%"
-                ></div>
+        @if ($disk['hasCapacity'])
+            <div class="fi-storage-monitor-progress-container">
+                <div class="fi-storage-monitor-progress-bg">
+                    <div
+                        class="fi-storage-monitor-progress-bar"
+                        role="progressbar"
+                        aria-valuenow="{{ $disk['percentage'] }}"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        style="{{ get_color_css_variables($disk['progressColor'], [500, 600]) }}; width: {{ $disk['percentage'] }}%"
+                    ></div>
+                </div>
             </div>
-        </div>
+        @endif
 
         <div class="fi-storage-monitor-details">
             <span class="fi-storage-monitor-usage">
                 {{ $disk['used'] }} {{ __('filament-storage-monitor::plugin.labels.used') }}
             </span>
-            <span class="fi-storage-monitor-total">
-                {{ $disk['total'] }} {{ __('filament-storage-monitor::plugin.labels.total') }}
-                @unless ($disk['directory'] ?? false)
-                    <span class="fi-storage-monitor-free-pill">
-                        ({{ $disk['free'] }} {{ __('filament-storage-monitor::plugin.labels.free') }})
-                    </span>
-                @endunless
-            </span>
+            @if ($disk['hasCapacity'])
+                <span class="fi-storage-monitor-total">
+                    {{ $disk['total'] }} {{ __('filament-storage-monitor::plugin.labels.total') }}
+                    @unless ($disk['directory'] ?? false)
+                        <span class="fi-storage-monitor-free-pill">
+                            ({{ $disk['free'] }} {{ __('filament-storage-monitor::plugin.labels.free') }})
+                        </span>
+                    @endunless
+                </span>
+            @endif
         </div>
     </div>
 </div>

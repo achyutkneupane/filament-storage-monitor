@@ -24,6 +24,8 @@ final class DiskPresenter
             try {
                 $calculator = $item->getCalculator();
                 $percentage = round($calculator->getUsagePercentage(), 1);
+                $total = $calculator->getTotalSpace();
+                $hasCapacity = $total > 0;
 
                 $data = [
                     'label' => $item->getLabel(),
@@ -33,14 +35,18 @@ final class DiskPresenter
                     'path' => $path,
                     'pathStart' => $pathParts['start'],
                     'pathEnd' => $pathParts['end'],
-                    'total' => $calculator->format($calculator->getTotalSpace()),
                     'used' => $calculator->format($calculator->getUsedSpace()),
                     'percentage' => $percentage,
+                    'hasCapacity' => $hasCapacity,
                     'directory' => $isDirectory,
                 ];
 
-                if (! $isDirectory) {
-                    $data['free'] = $calculator->format($calculator->getFreeSpace());
+                if ($hasCapacity) {
+                    $data['total'] = $calculator->format($total);
+
+                    if (! $isDirectory) {
+                        $data['free'] = $calculator->format($calculator->getFreeSpace());
+                    }
                 }
 
                 return $data;
