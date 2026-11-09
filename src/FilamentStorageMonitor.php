@@ -58,6 +58,7 @@ final class FilamentStorageMonitor implements Plugin
 
     public function add(Disk|Directory $item): self
     {
+        $this->guardCapacity($item);
         $this->guardPath($item);
         $this->wrapWithCaching($item, $item instanceof Directory ? 'directory' : 'disk');
 
@@ -199,6 +200,23 @@ final class FilamentStorageMonitor implements Plugin
             ->error($error);
     }
 
+    private function guardCapacity(MonitoredItem $item): void
+    {
+        if (! $item instanceof Disk || $item->getRawCapacity() === null) {
+            return;
+        }
+
+        try {
+            $item->getCapacity();
+        } catch (InvalidArgumentException $e) {
+            if ($this->isStrict()) {
+                throw $e;
+            }
+
+            $item->error($e->getMessage());
+        }
+    }
+
     private function guardPath(MonitoredItem $item): void
     {
         $path = $item->getPath();
@@ -227,6 +245,10 @@ final class FilamentStorageMonitor implements Plugin
         $calculator = $item->getCalculator();
         $path = realpath($item->getPath()) ?: $item->getPath();
         $key = "filament-storage-monitor:sizes:{$kind}:{$path}:".$calculator::class;
+
+        if ($item instanceof Disk && $item->getRawCapacity() !== null) {
+            $key .= ':'.$item->getCapacity();
+        }
 
         $item->calculator(new CachingCalculator($calculator, $key, $this->getCacheTtl()));
     }

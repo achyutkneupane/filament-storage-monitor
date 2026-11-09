@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use AchyutN\FilamentStorageMonitor\Calculators\CachingCalculator;
+use AchyutN\FilamentStorageMonitor\Calculators\CapacityCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\DirectoryCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\LocalCalculator;
 use AchyutN\FilamentStorageMonitor\DTO\Directory;
 use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
 use AchyutN\FilamentStorageMonitor\Support\Path;
+use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
 use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
 
@@ -136,6 +138,44 @@ test('disabling caching keeps the default calculators', function () {
 
     expect($plugin->getDisks()->first()->getCalculator())->toBeInstanceOf(LocalCalculator::class)
         ->and($plugin->getDirectories()->first()->getCalculator())->toBeInstanceOf(DirectoryCalculator::class);
+});
+
+test('invalid capacity adds an error without throwing', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->add(Disk::make('bad')->path('/')->capacity('10X'));
+
+    $disk = $plugin->getDisks()->first();
+
+    expect($disk->hasError())->toBeTrue()
+        ->and($disk->getError())->toBe(__('filament-storage-monitor::plugin.errors.invalid_capacity', ['value' => '10X']));
+});
+
+test('invalid capacity throws in strict mode', function () {
+    $this->expectException(InvalidArgumentException::class);
+
+    FilamentStorageMonitor::make()->throwException()
+        ->add(Disk::make('bad')->path('/')->capacity('10X'));
+});
+
+test('valid capacity wraps the disk calculator', function () {
+    $plugin = FilamentStorageMonitor::make()->cacheResults(false)
+        ->add(Disk::make('quota')->path('/')->capacity('1G'));
+
+    $calculator = $plugin->getDisks()->first()->getCalculator();
+
+    expect($calculator)->toBeInstanceOf(CapacityCalculator::class)
+        ->and($calculator->getTotalSpace())->toBe(1073741824.0);
+});
+
+test('capacity disks on the same path keep separate cached totals', function () {
+    Cache::flush();
+
+    $plugin = FilamentStorageMonitor::make()
+        ->add(Disk::make('small')->path('/')->capacity(100))
+        ->add(Disk::make('large')->path('/')->capacity(200));
+
+    expect($plugin->getDisks()[0]->getCalculator()->getTotalSpace())->toBe(100.0)
+        ->and($plugin->getDisks()[1]->getCalculator()->getTotalSpace())->toBe(200.0);
 });
 
 test('path truncation is disabled by default', function () {
