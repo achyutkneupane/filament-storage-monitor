@@ -17,7 +17,7 @@ tags:
 
 You are helping a Laravel/Filament app install and configure the `achyutn/filament-storage-monitor` package.
 
-It auto-registers a Filament dashboard widget (once disks or directories are configured) that displays disk usage (total/used/%). Disks are partition-based, computed with native PHP filesystem calls. Directories report their own recursively-computed size, which requires walking the filesystem and opening every file — so results are cached by default for 300 seconds to avoid repeating the scan on every dashboard render.
+It auto-registers a Filament dashboard widget (once disks or directories are configured) that displays disk usage (total/used/%). Disks are partition-based, computed with native PHP filesystem calls. Directories report their own recursively-computed size, which requires walking the filesystem and opening every file — so results are cached by default for 300 seconds to avoid repeating the scan on every dashboard render. S3 and S3-compatible disks report used space from paginated bucket listing, with an optional capacity quota for a percentage.
 
 ## Rules
 
@@ -25,7 +25,8 @@ It auto-registers a Filament dashboard widget (once disks or directories are con
 - Configure via the Filament panel plugin API (there is no config file).
 - The widget only appears after you configure at least one disk.
 - Prefer `laravelDisk('public')`/`laravelDisk('local')` for local disks that have `filesystems.disks.<name>.root`.
-- Avoid `laravelDisk('s3')` (and similar) unless the disk has a local `root`; otherwise the plugin will surface an error or throw in strict mode.
+- `laravelDisk('s3')` is supported and needs no local `root`; `root` is used as the object key prefix. Used space is listed from the bucket. Pass `capacity: '100G'` to show a percentage; without it the row shows used space only.
+- Use `capacity('10G')` / `capacity(10485760)` / `capacity(null)` to set, override, or clear a quota. Units are binary: K/M/G/T/P, optional B or iB suffix, bare numbers are bytes. Invalid capacity throws in strict mode and renders an error row otherwise.
 - Use `visible()` / per-disk `isVisible` closures to restrict server storage info to authorized users.
 - Use `throwException()` only when you want missing/invalid disks to fail loudly (useful in local/dev).
 - Prefer `addDirectory(Directory::make(...))` when you need the size of a specific folder rather than the partition it sits on; `addDirectory()` also accepts `addDisk`-style path parameters (`addDirectory(path: '/var/www', label: 'Uploads')`), and `add()` accepts both `Disk` and `Directory` instances.
@@ -35,7 +36,8 @@ It auto-registers a Filament dashboard widget (once disks or directories are con
 
 ## Gotchas
 
-- `laravelDisk($name)` resolves `config("filesystems.disks.$name.root")`; if it’s missing the widget will show an error row (or throw in strict mode).
+- `laravelDisk($name)` resolves `config("filesystems.disks.$name.root")` for local drivers; if it’s missing the widget will show an error row (or throw in strict mode). S3 drivers are detected first and do not require `root`.
+- Bucket listing requires `s3:ListBucket`; versioned buckets count current versions only, and incomplete multipart uploads are not counted. Each scan is one list request per 1000 objects, so use the cache.
 - `addDirectory()` accepts a `Directory` DTO or `addDisk`-style path parameters; directory rows show used + total and omit free space (a partition concept that is identical across folders).
 - Directory size calculation walks the filesystem, so it is cached via `cacheResults()` (default `true`, 300s TTL); cached values may be up to the TTL stale.
 - To override how space is computed (non-local disks, custom logic), provide a custom calculator via `Disk::calculator(...)`.
@@ -75,6 +77,17 @@ FilamentStorageMonitor::make()
     )
     ->compact();
 ```
+
+### Monitor an S3-compatible bucket
+
+```php
+use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
+
+FilamentStorageMonitor::make()
+    ->laravelDisk(name: 's3', label: 'Media Bucket', capacity: '100G');
+```
+
+Without `capacity`, the row shows used space only; there is no total, free, or percentage. The disk `root` is used as the key prefix and the row displays `s3://bucket/prefix`. Requires `s3:ListBucket` and Laravel's S3 driver dependencies.
 
 ### Strict mode in local/dev only
 
@@ -159,7 +172,8 @@ Disk::make('custom')->path('/')->calculator(new MyCalculator());
 - Don’t register multiple paths on the same partition expecting different totals.
 - Don’t use `addDirectory()` for partition-level metrics (it reports the folder’s own used size against the partition total).
 - Don’t expect a per-directory “free” value: free space is a partition concept.
-- Don’t call `laravelDisk()` for non-local disks that don’t have a `root` path.
+- Don’t expect total/free/percentage from an S3 disk without a `capacity`; only used space can be measured.
+- Don’t assume `capacity()` enforces a limit; it only changes the displayed total.
 
 ## Localization
 

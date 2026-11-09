@@ -89,6 +89,66 @@ FilamentStorageMonitor::make()
     ->laravelDisk(name: 'local', label: 'Local Storage');
 ```
 
+S3 and S3-compatible disks are detected from the disk's `driver` and do not need a local `root`:
+
+```php
+FilamentStorageMonitor::make()
+    ->laravelDisk(name: 's3', label: 'Media Bucket', capacity: '100G');
+```
+
+#### S3-Compatible Disks
+
+`laravelDisk()` detects `driver => 's3'` before looking for a local root. The `root` value becomes the object key prefix, and the row displays `s3://bucket/prefix`.
+
+Used space is the sum of object sizes, read with paginated listing. Provide a `capacity` to show a percentage; otherwise the row shows used space only:
+
+```php
+use AchyutN\FilamentStorageMonitor\Calculators\BucketCalculator;
+use AchyutN\FilamentStorageMonitor\DTO\Disk;
+use Illuminate\Support\Facades\Storage;
+
+FilamentStorageMonitor::make()
+    ->laravelDisk(name: 's3', label: 'Media Bucket', capacity: '100G')
+    ->add(
+        Disk::make('backups')
+            ->path('s3://backup-bucket')
+            ->calculator(new BucketCalculator(Storage::disk('backups')->getDriver()))
+            ->capacity('1T'),
+    );
+```
+
+Any provider that works with Laravel's `s3` driver works here: MinIO, Cloudflare R2, DigitalOcean Spaces, Wasabi, and Backblaze B2. Configure it with Laravel's existing `endpoint`, `use_path_style_endpoint`, and credentials.
+
+> [!NOTE]
+> Bucket listing requires `s3:ListBucket` and Laravel's S3 driver dependencies (`league/flysystem-aws-s3-v3`). Versioned buckets count current versions only, and incomplete multipart uploads are not counted.
+
+#### Capacity Quotas
+
+`capacity()` accepts bytes or a human-readable value. Units are binary (1024), matching the widget's formatter: `K`, `M`, `G`, `T`, `P`, with an optional `B` or `iB` suffix. Bare numbers are bytes.
+
+| Value | Bytes |
+|-------|-------|
+| `10485760` | 10,485,760 |
+| `10K` / `10KB` / `10KiB` | 10,240 |
+| `10M` | 10,485,760 |
+| `1.5G` | 1,610,612,736 |
+| `10T` | 10,995,116,277,760 |
+| `10P` | 11,258,999,068,426,240 |
+
+```php
+FilamentStorageMonitor::make()
+    ->laravelDisk(name: 's3', label: 'Media', capacity: '100G')
+    ->add(Disk::make('data')->path('/mnt/data')->capacity(500 * 1024 ** 3));
+
+// Clear a quota
+Disk::make('data')->path('/mnt/data')->capacity(null);
+```
+
+A quota caps the displayed total; it does not enforce a storage limit. Invalid values throw in strict mode and render an error row otherwise.
+
+> [!NOTE]
+> Without a capacity, disks with no total (such as S3) show used space only, with no percentage or progress bar.
+
 #### Adding Directories
 
 Disks report partition usage. If you need the actual size of a specific folder — two folders on the same partition report identical total/free space — register it as a `Directory`. Its *used* space is calculated by recursively summing the files it contains, while *total* space still refers to the underlying partition:
@@ -146,7 +206,13 @@ FilamentStorageMonitor::make()
     ->cacheResults(ttl: 60); // cache for 60 seconds
 ```
 
-Both disk and directory sizes are cached, so a rendered row never triggers a full rescan.
+Both disk and directory sizes are cached, so a rendered row never triggers a full rescan. Bucket scans issue one list request per 1000 objects, so raise the TTL for large buckets:
+
+```php
+FilamentStorageMonitor::make()
+    ->cacheResults(ttl: 1800)
+    ->laravelDisk(name: 's3', label: 'Media Bucket', capacity: '100G');
+```
 
 > [!NOTE]
 > Call `cacheResults()` **before** registering disks or directories — the caching decision and TTL are captured when each item is added.
@@ -223,6 +289,7 @@ FilamentStorageMonitor::make()
 > [!NOTE]
 > Disks monitor partitions using native PHP filesystem functions, so two different paths on the same partition (e.g., `/var/www/html` and `/var/www/html/laravel-project`) report the same total/free space — they belong to the same filesystem boundary.
 > Use `addDirectory()` when you need the size of a specific directory instead.
+> S3-compatible disks are listed through Laravel's filesystem driver and report used space only unless a `capacity` is configured.
 
 ## Localization
 
