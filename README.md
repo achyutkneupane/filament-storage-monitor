@@ -122,6 +122,56 @@ Any provider that works with Laravel's `s3` driver works here: MinIO, Cloudflare
 > [!NOTE]
 > Bucket listing requires `s3:ListBucket` and Laravel's S3 driver dependencies (`league/flysystem-aws-s3-v3`). Versioned buckets count current versions only, and incomplete multipart uploads are not counted.
 
+#### Cloudflare R2 Analytics
+
+For R2 buckets, the widget can read bucket usage from Cloudflare's GraphQL Analytics API instead of listing every object. This keeps the first dashboard render cheap even on large HLS buckets.
+
+```dotenv
+R2_ACCOUNT_ID=...
+CLOUDFLARE_API_TOKEN=...
+R2_BUCKET=...
+```
+
+The API token needs **Account Analytics Read**. The account ID is derived from the R2 endpoint (`<account>.r2.cloudflarestorage.com`) and can be overridden with `R2_ACCOUNT_ID`.
+
+```php
+// config/filesystems.php
+'r2' => [
+    'driver' => 's3',
+    'key' => env('R2_ACCESS_KEY_ID'),
+    'secret' => env('R2_SECRET_ACCESS_KEY'),
+    'region' => 'auto',
+    'bucket' => env('R2_BUCKET'),
+    'endpoint' => env('R2_ENDPOINT'),
+    'use_path_style_endpoint' => true,
+],
+```
+
+No plugin change is needed beyond registering the disk:
+
+```php
+FilamentStorageMonitor::make()
+    ->laravelDisk(name: 'r2', label: 'Media Bucket', capacity: '100G');
+```
+
+Detection rules:
+
+- R2 endpoints are detected from `endpoint` hosts ending in `.r2.cloudflarestorage.com`.
+- Metrics are bucket-level. When the disk has a non-empty `root` prefix, the plugin keeps using object listing so the value matches the prefix.
+- A missing token or account falls back to listing.
+- Analytics failures render an error row (strict mode throws); they do not trigger a full bucket scan.
+- Jurisdiction endpoints (`<account>.eu.r2...`) are handled; the GraphQL filter uses `eu_<bucket>`.
+- Results are cached for one hour by default. Tune with `FILAMENT_STORAGE_MONITOR_R2_TTL`.
+
+Publish the config if you do not read it from env:
+
+```bash
+php artisan vendor:publish --tag=filament-storage-monitor-config
+```
+
+> [!NOTE]
+> Cloudflare's storage dataset is sampled and may lag actual usage. Retention is 31 days, values are not billing-grade, and a new bucket may have no sample yet, which renders an error row.
+
 #### Capacity Quotas
 
 `capacity()` accepts bytes or a human-readable value. Units are binary (1024), matching the widget's formatter: `K`, `M`, `G`, `T`, `P`, with an optional `B` or `iB` suffix. Bare numbers are bytes.
@@ -206,7 +256,7 @@ FilamentStorageMonitor::make()
     ->cacheResults(ttl: 60); // cache for 60 seconds
 ```
 
-Both disk and directory sizes are cached, so a rendered row never triggers a full rescan. Bucket scans issue one list request per 1000 objects, so raise the TTL for large buckets:
+Both disk and directory sizes are cached, so a rendered row never triggers a full rescan. Bucket scans issue one list request per 1000 objects, so raise the TTL for large buckets. R2 analytics responses are cached separately for one hour; the outer result cache still applies:
 
 ```php
 FilamentStorageMonitor::make()
