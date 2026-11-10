@@ -61,7 +61,7 @@ GRAPHQL;
         );
     }
 
-    private static function bytes(mixed $value): float
+    private function bytes(mixed $value): float
     {
         return is_int($value) || is_float($value) ? (float) $value : 0.0;
     }
@@ -105,6 +105,6 @@ GRAPHQL;
             ]));
         }
 
-        return self::bytes($max['payloadSize'] ?? null) + self::bytes($max['metadataSize'] ?? null);
+        return $this->bytes($max['payloadSize'] ?? null) + $this->bytes($max['metadataSize'] ?? null);
     }
 }

@@ -7,12 +7,16 @@ use AchyutN\FilamentStorageMonitor\Calculators\CachingCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\CapacityCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\DirectoryCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\LocalCalculator;
+use AchyutN\FilamentStorageMonitor\Calculators\R2Calculator;
 use AchyutN\FilamentStorageMonitor\DTO\Directory;
 use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
 use AchyutN\FilamentStorageMonitor\Providers\FilamentStorageMonitorProvider;
+use AchyutN\FilamentStorageMonitor\Support\DiskPresenter;
 use AchyutN\FilamentStorageMonitor\Support\Path;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use RuntimeException;
@@ -173,6 +177,215 @@ test('laravelDisk() rethrows a misconfigured s3 driver in strict mode', function
     $this->expectExceptionMessage('adapter missing');
 
     FilamentStorageMonitor::make()->throwException()->laravelDisk('s3');
+});
+
+test('laravelDisk() uses R2 analytics for an eligible bucket', function () {
+    Cache::flush();
+
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    Http::fake([
+        'api.cloudflare.com/*' => Http::response([
+            'data' => [
+                'viewer' => [
+                    'accounts' => [[
+                        'r2StorageAdaptiveGroups' => [[
+                            'max' => ['payloadSize' => 1024, 'metadataSize' => 24],
+                        ]],
+                    ]],
+                ],
+            ],
+        ]),
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2');
+
+    $calculator = $plugin->getDisks()->first()->getCalculator();
+
+    expect($calculator)->toBeInstanceOf(R2Calculator::class)
+        ->and($calculator->getUsedSpace())->toBe(1048.0)
+        ->and($calculator->getTotalSpace())->toBe(0.0);
+});
+
+test('laravelDisk() prefixes the R2 bucket with the jurisdiction', function () {
+    Cache::flush();
+
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.eu.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    Http::fake([
+        'api.cloudflare.com/*' => Http::response([
+            'data' => ['viewer' => ['accounts' => []]],
+        ]),
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('r2');
+
+    expect(fn (): float => $plugin->getDisks()->first()->getCalculator()->getUsedSpace())
+        ->toThrow(RuntimeException::class);
+
+    Http::assertSent(fn (Request $request): bool => $request['variables']['bucketName'] === 'eu_media');
+});
+
+test('laravelDisk() overrides the R2 account id', function () {
+    Cache::flush();
+
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filament-storage-monitor.r2.account_id', 'override-account');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    Http::fake([
+        'api.cloudflare.com/*' => Http::response([
+            'data' => ['viewer' => ['accounts' => []]],
+        ]),
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('r2');
+
+    expect(fn (): float => $plugin->getDisks()->first()->getCalculator()->getUsedSpace())
+        ->toThrow(RuntimeException::class);
+
+    Http::assertSent(fn (Request $request): bool => $request['variables']['accountTag'] === 'override-account');
+});
+
+test('laravelDisk() falls back to listing when the R2 token is missing', function () {
+    config()->set('filament-storage-monitor.r2.api_token', null);
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    $disk = Storage::fake('r2');
+    $disk->put('one.bin', str_repeat('a', 1024));
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2');
+
+    $calculator = $plugin->getDisks()->first()->getCalculator();
+
+    expect($calculator)->toBeInstanceOf(BucketCalculator::class)
+        ->and($calculator->getUsedSpace())->toBe(1024.0);
+});
+
+test('laravelDisk() lists a prefixed R2 bucket instead of using bucket metrics', function () {
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => 'hls',
+    ]);
+
+    Storage::fake('r2');
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2');
+
+    expect($plugin->getDisks()->first()->getCalculator())->toBeInstanceOf(BucketCalculator::class);
+});
+
+test('laravelDisk() lists a non-R2 S3 endpoint', function () {
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://s3.us-east-1.amazonaws.com',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    Storage::fake('r2');
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2');
+
+    expect($plugin->getDisks()->first()->getCalculator())->toBeInstanceOf(BucketCalculator::class);
+});
+
+test('laravelDisk() uses R2_BUCKET when the disk has no bucket', function () {
+    Cache::flush();
+
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filament-storage-monitor.r2.bucket', 'fallback-bucket');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'root' => '',
+    ]);
+
+    Http::fake([
+        'api.cloudflare.com/*' => Http::response([
+            'data' => [
+                'viewer' => [
+                    'accounts' => [[
+                        'r2StorageAdaptiveGroups' => [[
+                            'max' => ['payloadSize' => 10, 'metadataSize' => 2],
+                        ]],
+                    ]],
+                ],
+            ],
+        ]),
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()->laravelDisk('r2');
+
+    expect($plugin->getDisks()->first()->getPath())->toBe('s3://fallback-bucket')
+        ->and($plugin->getDisks()->first()->getCalculator()->getUsedSpace())->toBe(12.0);
+
+    Http::assertSent(fn (Request $request): bool => $request['variables']['bucketName'] === 'fallback-bucket');
+});
+
+test('laravelDisk() renders an R2 analytics failure as an error row', function () {
+    Cache::flush();
+
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    Http::fake([
+        'api.cloudflare.com/*' => Http::response([], 403),
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2');
+
+    $data = (new DiskPresenter())->present(
+        $plugin->getDisks()->first(),
+        truncatePath: false,
+        isStrict: false,
+    );
+
+    expect($data['error'])->toBe(__('filament-storage-monitor::plugin.errors.r2_metrics_failed', [
+        'bucket' => 'media',
+        'status' => 403,
+    ]));
 });
 
 test('items with a calculator skip local path validation', function () {

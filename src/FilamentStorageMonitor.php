@@ -6,6 +6,7 @@ namespace AchyutN\FilamentStorageMonitor;
 
 use AchyutN\FilamentStorageMonitor\Calculators\BucketCalculator;
 use AchyutN\FilamentStorageMonitor\Calculators\CachingCalculator;
+use AchyutN\FilamentStorageMonitor\Calculators\R2Calculator;
 use AchyutN\FilamentStorageMonitor\Concerns\CachesResults;
 use AchyutN\FilamentStorageMonitor\Concerns\CanBeHidden;
 use AchyutN\FilamentStorageMonitor\Concerns\HasWidgetProperties;
@@ -16,6 +17,7 @@ use AchyutN\FilamentStorageMonitor\Contracts\StorageCalculator;
 use AchyutN\FilamentStorageMonitor\DTO\Directory;
 use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\DTO\MonitoredItem;
+use AchyutN\FilamentStorageMonitor\Support\R2Endpoint;
 use AchyutN\FilamentStorageMonitor\Widgets\StorageMonitorWidget;
 use BackedEnum;
 use Closure;
@@ -24,6 +26,7 @@ use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Symfony\Component\Finder\Exception\DirectoryNotFoundException;
@@ -200,7 +203,7 @@ final class FilamentStorageMonitor implements Plugin
         bool|Closure $isVisible,
         int|float|string|null $capacity,
     ): self {
-        $bucket = $config['bucket'] ?? null;
+        $bucket = $config['bucket'] ?? config('filament-storage-monitor.r2.bucket');
 
         if (! is_string($bucket) || trim($bucket) === '') {
             $error = __('filament-storage-monitor::plugin.errors.bucket_not_found', ['name' => $name]);
@@ -209,24 +212,69 @@ final class FilamentStorageMonitor implements Plugin
             return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error));
         }
 
+        $bucket = trim($bucket);
         $prefix = is_string($config['root'] ?? null) ? trim($config['root'], '/') : '';
         $path = 's3://'.$bucket.($prefix !== '' ? '/'.$prefix : '');
 
-        try {
-            /** @var FilesystemAdapter $disk */
-            $disk = Storage::disk($name);
-        } catch (Throwable $e) {
-            if ($this->isStrict()) {
-                throw $e;
-            }
+        $calculator = $this->r2Calculator($config, $bucket, $prefix);
 
-            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path, error: $e->getMessage()));
+        if (! $calculator instanceof R2Calculator) {
+            try {
+                /** @var FilesystemAdapter $disk */
+                $disk = Storage::disk($name);
+                $calculator = new BucketCalculator($disk->getDriver());
+            } catch (Throwable $e) {
+                if ($this->isStrict()) {
+                    throw $e;
+                }
+
+                return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path, error: $e->getMessage()));
+            }
         }
 
         return $this->add(
             $this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path)
-                ->calculator(new BucketCalculator($disk->getDriver()))
+                ->calculator($calculator)
                 ->capacity($capacity)
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    private function r2Calculator(array $config, string $bucket, string $prefix): ?R2Calculator
+    {
+        $endpoint = $config['endpoint'] ?? null;
+
+        if (! is_string($endpoint) || $prefix !== '') {
+            return null;
+        }
+
+        $r2Endpoint = R2Endpoint::fromUrl($endpoint);
+
+        if (! $r2Endpoint instanceof R2Endpoint) {
+            return null;
+        }
+
+        $token = config('filament-storage-monitor.r2.api_token');
+
+        if (! is_string($token) || trim($token) === '') {
+            Log::debug(__('filament-storage-monitor::plugin.errors.r2_not_configured'));
+
+            return null;
+        }
+
+        $account = config('filament-storage-monitor.r2.account_id');
+        $account = is_string($account) && trim($account) !== '' ? trim($account) : $r2Endpoint->accountId;
+
+        $ttl = config('filament-storage-monitor.r2.cache_ttl', 3600);
+        $ttl = is_numeric($ttl) ? (int) $ttl : 3600;
+
+        return new R2Calculator(
+            $account,
+            $r2Endpoint->metricsBucket($bucket),
+            trim($token),
+            $ttl > 0 ? $ttl : 3600,
         );
     }
 
