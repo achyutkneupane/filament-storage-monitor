@@ -12,6 +12,14 @@ use Livewire\Livewire;
 
 final class FilamentStorageMonitorProvider extends BaseServiceProvider
 {
+    public function register(): void
+    {
+        $this->mergeConfigFrom(
+            __DIR__.'/../../config/filament-storage-monitor.php',
+            'filament-storage-monitor'
+        );
+    }
+
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../../resources/views', 'filament-storage-monitor');
@@ -30,6 +38,10 @@ final class FilamentStorageMonitorProvider extends BaseServiceProvider
             $this->publishes([
                 __DIR__.'/../../resources/views' => resource_path('views/vendor/filament-storage-monitor'),
             ], 'filament-storage-monitor-views');
+
+            $this->publishes([
+                __DIR__.'/../../config/filament-storage-monitor.php' => config_path('filament-storage-monitor.php'),
+            ], 'filament-storage-monitor-config');
         }
     }
 }

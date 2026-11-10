@@ -10,6 +10,7 @@ use AchyutN\FilamentStorageMonitor\Calculators\LocalCalculator;
 use AchyutN\FilamentStorageMonitor\DTO\Directory;
 use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
+use AchyutN\FilamentStorageMonitor\Providers\FilamentStorageMonitorProvider;
 use AchyutN\FilamentStorageMonitor\Support\Path;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -185,6 +186,12 @@ test('items with a calculator skip local path validation', function () {
         );
 
     expect($plugin->getDisks()->first()->hasError())->toBeFalse();
+});
+
+test('merges the package config', function () {
+    (new FilamentStorageMonitorProvider($this->app))->register();
+
+    expect(config('filament-storage-monitor.r2.cache_ttl'))->toBe(3600);
 });
 
 test('plugin has a unique identifier', function () {

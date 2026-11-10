@@ -16,5 +16,8 @@ return [
         'path_required' => 'Для [:name] требуется указать путь.',
         'invalid_capacity' => 'Недопустимое значение ёмкости [:value]. Используйте байты или K/M/G/T/P, например 10G.',
         'bucket_not_found' => 'Имя бакета не найдено для диска [:name].',
+        'r2_metrics_failed' => 'Не удалось получить метрики Cloudflare R2 для бакета [:bucket] (HTTP :status).',
+        'r2_metrics_missing' => 'Метрики Cloudflare R2 для бакета [:bucket] пока недоступны.',
+        'r2_not_configured' => 'Аналитика Cloudflare R2 не настроена; используется перечисление объектов бакета.',
     ],
 ];

@@ -16,5 +16,8 @@ return [
         'path_required' => 'A path is required for [:name].',
         'invalid_capacity' => 'The capacity [:value] is not valid. Use bytes or K/M/G/T/P, e.g. 10G.',
         'bucket_not_found' => 'Bucket name not found in disk [:name].',
+        'r2_metrics_failed' => 'Cloudflare R2 metrics could not be fetched for bucket [:bucket] (HTTP :status).',
+        'r2_metrics_missing' => 'Cloudflare R2 metrics are not available for bucket [:bucket] yet.',
+        'r2_not_configured' => 'Cloudflare R2 analytics is not configured; falling back to bucket listing.',
     ],
 ];
