@@ -154,10 +154,25 @@ FilamentStorageMonitor::make()
     ->laravelDisk(name: 'r2', label: 'Media Bucket', capacity: '100G');
 ```
 
+If the disk has a `root` prefix and the bucket is dedicated to that prefix, opt into bucket-wide analytics:
+
+```php
+FilamentStorageMonitor::make()
+    ->laravelDisk(
+        name: 'r2',
+        label: 'R2 HLS',
+        capacity: '500G',
+        bucketMetrics: true,
+    );
+```
+
+Without `bucketMetrics`, a prefixed disk falls back to object listing so the number matches the prefix.
+
 Detection rules:
 
 - R2 endpoints are detected from `endpoint` hosts ending in `.r2.cloudflarestorage.com`.
-- Metrics are bucket-level. When the disk has a non-empty `root` prefix, the plugin keeps using object listing so the value matches the prefix.
+- Metrics are bucket-level. With a non-empty `root`, the plugin lists objects unless `bucketMetrics: true` is set.
+- `bucketMetrics: true` is only correct when the bucket contains nothing outside the prefix. Otherwise the percentage includes other prefixes.
 - A missing token or account falls back to listing.
 - Analytics failures render an error row (strict mode throws); they do not trigger a full bucket scan.
 - Jurisdiction endpoints (`<account>.eu.r2...`) are handled; the GraphQL filter uses `eu_<bucket>`.
@@ -274,6 +289,15 @@ The default TTL keeps the widget responsive while still reflecting real usage wi
 
 > [!NOTE]
 > Cached values may be up to the TTL seconds stale.
+
+### Deferred Rows
+
+The widget renders every row header first, then loads each row's sizes in a separate lazy Livewire request. Slow disks keep a skeleton with the label, icon, path, and a screen-reader “Calculating…” message while fast rows fill in immediately.
+
+- Each visible row makes one request; rows load in parallel and do not block each other.
+- Rows inside a collapsed section are not loaded until the section is expanded.
+- Header rendering never touches a calculator.
+- Server cost is unchanged: a slow listing still takes as long and may hit PHP's execution limit. Fix slow storage with R2 analytics or better caching, not only deferred rendering.
 
 ### Authorization & Visibility
 
