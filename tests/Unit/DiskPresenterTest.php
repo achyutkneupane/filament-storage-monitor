@@ -12,6 +12,27 @@ use Filament\Support\Colors\Color;
 use Mockery;
 use RuntimeException;
 
+test('builds a static row without touching the calculator', function () {
+    $calculator = Mockery::mock(StorageCalculator::class);
+    $calculator->shouldNotReceive(['getTotalSpace', 'getFreeSpace', 'getUsedSpace', 'getUsagePercentage', 'format']);
+
+    $disk = Disk::make('local')
+        ->path('/var/www/html')
+        ->label('Local')
+        ->color(Color::Blue)
+        ->calculator($calculator);
+
+    $data = (new DiskPresenter())->presentStatic($disk, truncatePath: true);
+
+    expect($data)
+        ->toHaveKeys(['label', 'icon', 'color', 'path', 'pathStart', 'pathEnd'])
+        ->and($data['label'])->toBe('Local')
+        ->and($data['path'])->toBe('/var/www/html')
+        ->and($data['pathStart'])->toBe('/var/www')
+        ->and($data['pathEnd'])->toBe('/html')
+        ->and($data['color'])->toBe(Color::Blue);
+});
+
 test('presents a healthy disk with formatted usage', function () {
     $calculator = Mockery::mock(StorageCalculator::class);
     $calculator->shouldReceive('getTotalSpace')->andReturn(100.0);

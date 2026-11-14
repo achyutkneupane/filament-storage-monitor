@@ -58,6 +58,21 @@ final class FilamentStorageMonitor implements Plugin
         return new self();
     }
 
+    public static function resolveCurrent(?Panel $panel = null): self
+    {
+        $panel ??= filament()->getCurrentPanel();
+        $plugin = self::make();
+
+        if ($panel?->hasPlugin($plugin->getId())) {
+            /** @var self $registered */
+            $registered = $panel->getPlugin($plugin->getId());
+
+            return $registered;
+        }
+
+        return $plugin;
+    }
+
     public function getId(): string
     {
         return 'filament-storage-monitor';
@@ -169,6 +184,41 @@ final class FilamentStorageMonitor implements Plugin
     public function getDisks(): Collection
     {
         return $this->disks;
+    }
+
+    /** @return array<int, array{kind: string, index: int}> */
+    public function getVisibleItems(): array
+    {
+        $items = [];
+
+        foreach ($this->disks->filter(fn (Disk $disk): bool => $disk->isVisible())->values() as $index => $disk) {
+            $items[] = ['kind' => 'disk', 'index' => $index];
+        }
+
+        foreach ($this->directories->filter(fn (Directory $directory): bool => $directory->isVisible())->values() as $index => $directory) {
+            $items[] = ['kind' => 'directory', 'index' => $index];
+        }
+
+        return $items;
+    }
+
+    public function findItem(string $kind, int $index): Disk|Directory|null
+    {
+        if ($kind === 'directory') {
+            return $this->directories
+                ->filter(fn (Directory $directory): bool => $directory->isVisible())
+                ->values()
+                ->get($index);
+        }
+
+        if ($kind === 'disk') {
+            return $this->disks
+                ->filter(fn (Disk $disk): bool => $disk->isVisible())
+                ->values()
+                ->get($index);
+        }
+
+        return null;
     }
 
     /** @return Collection<int, Directory> */

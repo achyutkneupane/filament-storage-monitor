@@ -12,13 +12,28 @@ use Throwable;
 final class DiskPresenter
 {
     /** @return array<string, mixed> */
-    public function present(Disk|Directory $item, bool $truncatePath, bool $isStrict): array
+    public function presentStatic(Disk|Directory $item, bool $truncatePath): array
     {
         $path = $item->getPath();
-        $isDirectory = $item instanceof Directory;
         $pathParts = $truncatePath
             ? Path::abbreviate($path)
             : ['start' => $path, 'end' => ''];
+
+        return [
+            'label' => $item->getLabel(),
+            'icon' => $item->getIcon(),
+            'color' => $item->getColor() ?? 'primary',
+            'path' => $path,
+            'pathStart' => $pathParts['start'],
+            'pathEnd' => $pathParts['end'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function present(Disk|Directory $item, bool $truncatePath, bool $isStrict): array
+    {
+        $data = $this->presentStatic($item, $truncatePath);
+        $isDirectory = $item instanceof Directory;
 
         if (! $item->hasError()) {
             try {
@@ -27,14 +42,8 @@ final class DiskPresenter
                 $total = $calculator->getTotalSpace();
                 $hasCapacity = $total > 0;
 
-                $data = [
-                    'label' => $item->getLabel(),
-                    'icon' => $item->getIcon(),
-                    'color' => $item->getColor() ?? 'primary',
+                $data += [
                     'progressColor' => $this->progressColor($percentage),
-                    'path' => $path,
-                    'pathStart' => $pathParts['start'],
-                    'pathEnd' => $pathParts['end'],
                     'used' => $calculator->format($calculator->getUsedSpace()),
                     'percentage' => $percentage,
                     'hasCapacity' => $hasCapacity,
@@ -59,14 +68,9 @@ final class DiskPresenter
             }
         }
 
-        return [
-            'label' => $item->getLabel(),
-            'icon' => $item->getIcon(),
-            'path' => $path,
-            'pathStart' => $pathParts['start'],
-            'pathEnd' => $pathParts['end'],
-            'error' => $item->getError(),
-        ];
+        $data['error'] = $item->getError();
+
+        return $data;
     }
 
     /** @return array<int, string> */

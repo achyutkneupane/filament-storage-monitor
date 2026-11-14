@@ -9,7 +9,6 @@ use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\DTO\MonitoredItem;
 use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
 use AchyutN\FilamentStorageMonitor\Support\DiskPresenter;
-use Filament\Panel;
 use Filament\Widgets\Widget;
 
 final class StorageMonitorWidget extends Widget
@@ -19,7 +18,7 @@ final class StorageMonitorWidget extends Widget
 
     public static function canView(): bool
     {
-        $plugin = self::getPlugin();
+        $plugin = FilamentStorageMonitor::resolveCurrent();
 
         $hasMonitoredItems = $plugin->getDisks()
             ->concat($plugin->getDirectories())
@@ -32,29 +31,29 @@ final class StorageMonitorWidget extends Widget
 
     public static function getSort(): int
     {
-        return self::getPlugin()->getSort();
+        return FilamentStorageMonitor::resolveCurrent()->getSort();
     }
 
     public static function isLazy(): bool
     {
-        return self::getPlugin()->isLazy();
+        return FilamentStorageMonitor::resolveCurrent()->isLazy();
     }
 
     /** @return array<string, int|null>|int|string */
     public function getColumnSpan(): int|string|array
     {
-        return self::getPlugin()->getColumnSpan();
+        return FilamentStorageMonitor::resolveCurrent()->getColumnSpan();
     }
 
     /** @return array<string, int|null>|int|string */
     public function getColumnStart(): int|string|array
     {
-        return self::getPlugin()->getColumnStart();
+        return FilamentStorageMonitor::resolveCurrent()->getColumnStart();
     }
 
     protected function getViewData(): array
     {
-        $plugin = self::getPlugin();
+        $plugin = FilamentStorageMonitor::resolveCurrent();
         $presenter = new DiskPresenter();
         $truncatePath = $plugin->isTruncatingPath();
         $isStrict = $plugin->isStrict();
@@ -72,18 +71,5 @@ final class StorageMonitorWidget extends Widget
             'truncatePath' => $truncatePath,
             'disks' => $disks->concat($directories),
         ];
-    }
-
-    private static function getPlugin(?Panel $panel = null): FilamentStorageMonitor
-    {
-        $panel ??= filament()->getCurrentPanel();
-        $storageMonitor = FilamentStorageMonitor::make();
-
-        if ($panel?->hasPlugin($storageMonitor->getId())) {
-            /** @var FilamentStorageMonitor */
-            return $panel->getPlugin($storageMonitor->getId());
-        }
-
-        return $storageMonitor;
     }
 }

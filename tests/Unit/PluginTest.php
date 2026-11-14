@@ -481,6 +481,37 @@ test('merges the package config', function () {
     expect(config('filament-storage-monitor.r2.cache_ttl'))->toBe(3600);
 });
 
+test('returns visible item descriptors without calculating', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->add(Disk::make('visible')->path('/'))
+        ->add(Disk::make('hidden')->path('/')->visible(false))
+        ->addDirectory(Directory::make('uploads')->path('/'))
+        ->addDirectory(Directory::make('secret')->path('/')->visible(false));
+
+    expect($plugin->getVisibleItems())->toBe([
+        ['kind' => 'disk', 'index' => 0],
+        ['kind' => 'directory', 'index' => 0],
+    ]);
+});
+
+test('finds a visible item by kind and index', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->add(Disk::make('visible')->path('/'))
+        ->addDirectory(Directory::make('uploads')->path('/'));
+
+    expect($plugin->findItem('disk', 0)?->getName())->toBe('visible')
+        ->and($plugin->findItem('directory', 0)?->getName())->toBe('uploads')
+        ->and($plugin->findItem('disk', 1))->toBeNull()
+        ->and($plugin->findItem('unknown', 0))->toBeNull();
+});
+
+test('does not find hidden items by index', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->add(Disk::make('hidden')->path('/')->visible(false));
+
+    expect($plugin->findItem('disk', 0))->toBeNull();
+});
+
 test('plugin has a unique identifier', function () {
     $plugin = FilamentStorageMonitor::make();
 
