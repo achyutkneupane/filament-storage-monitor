@@ -8,6 +8,7 @@ return [
         'used' => 'Использовано',
         'total' => 'Всего',
         'free' => 'Свободно',
+        'calculating' => 'Вычисление…',
     ],
     'errors' => [
         'disk_not_found' => 'Диск [:name] не найден.',

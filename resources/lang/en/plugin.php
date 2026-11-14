@@ -8,6 +8,7 @@ return [
         'used' => 'Used',
         'total' => 'Total',
         'free' => 'Free',
+        'calculating' => 'Calculating…',
     ],
     'errors' => [
         'disk_not_found' => 'Disk [:name] not found.',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AchyutN\FilamentStorageMonitor\Providers;
 
+use AchyutN\FilamentStorageMonitor\Livewire\StorageMonitorRow;
 use AchyutN\FilamentStorageMonitor\Widgets\StorageMonitorWidget;
 use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
@@ -26,6 +27,7 @@ final class FilamentStorageMonitorProvider extends BaseServiceProvider
         $this->loadTranslationsFrom(__DIR__.'/../../resources/lang', 'filament-storage-monitor');
 
         Livewire::component('storage-monitor-widget', StorageMonitorWidget::class);
+        Livewire::component('storage-monitor-row', StorageMonitorRow::class);
 
         FilamentAsset::register(
             assets: [

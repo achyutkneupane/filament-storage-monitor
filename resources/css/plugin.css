@@ -194,3 +194,75 @@
     text-align: right;
     font-size: 0.75rem;
 }
+
+.fi-storage-monitor-skeleton {
+    display: block;
+    border-radius: 9999px;
+    background: linear-gradient(
+        90deg,
+        var(--color-gray-100) 25%,
+        var(--color-gray-200) 37%,
+        var(--color-gray-100) 63%
+    );
+    background-size: 400% 100%;
+    animation: fi-storage-monitor-shimmer 1.4s ease infinite;
+}
+
+.dark .fi-storage-monitor-skeleton {
+    background: linear-gradient(
+        90deg,
+        #1f2937 25%,
+        #374151 37%,
+        #1f2937 63%
+    );
+    background-size: 400% 100%;
+}
+
+.fi-storage-monitor-skeleton-percentage {
+    width: 3.5rem;
+    height: 0.875rem;
+}
+
+.fi-storage-monitor-skeleton-bar {
+    height: 100%;
+    width: 35%;
+}
+
+.fi-storage-monitor-skeleton-text {
+    width: 8rem;
+    height: 0.75rem;
+}
+
+.fi-storage-monitor-skeleton-compact {
+    width: 5rem;
+    height: 0.75rem;
+    margin-top: 0.25rem;
+}
+
+.fi-storage-monitor-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fi-storage-monitor-skeleton {
+        animation: none;
+    }
+}
+
+@keyframes fi-storage-monitor-shimmer {
+    0% {
+        background-position: 100% 50%;
+    }
+
+    100% {
+        background-position: 0 50%;
+    }
+}

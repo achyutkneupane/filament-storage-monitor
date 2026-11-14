@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace AchyutN\FilamentStorageMonitor\Widgets;
 
-use AchyutN\FilamentStorageMonitor\DTO\Directory;
-use AchyutN\FilamentStorageMonitor\DTO\Disk;
 use AchyutN\FilamentStorageMonitor\DTO\MonitoredItem;
 use AchyutN\FilamentStorageMonitor\FilamentStorageMonitor;
-use AchyutN\FilamentStorageMonitor\Support\DiskPresenter;
 use Filament\Widgets\Widget;
 
 final class StorageMonitorWidget extends Widget
@@ -54,22 +51,11 @@ final class StorageMonitorWidget extends Widget
     protected function getViewData(): array
     {
         $plugin = FilamentStorageMonitor::resolveCurrent();
-        $presenter = new DiskPresenter();
-        $truncatePath = $plugin->isTruncatingPath();
-        $isStrict = $plugin->isStrict();
-
-        $disks = $plugin->getDisks()
-            ->filter(fn (Disk $disk): bool => $disk->isVisible())
-            ->map(fn (Disk $disk): array => $presenter->present($disk, $truncatePath, $isStrict));
-
-        $directories = $plugin->getDirectories()
-            ->filter(fn (Directory $directory): bool => $directory->isVisible())
-            ->map(fn (Directory $directory): array => $presenter->present($directory, $truncatePath, $isStrict));
 
         return [
             'isCompact' => $plugin->isCompact(),
-            'truncatePath' => $truncatePath,
-            'disks' => $disks->concat($directories),
+            'truncatePath' => $plugin->isTruncatingPath(),
+            'items' => $plugin->getVisibleItems(),
         ];
     }
 }
