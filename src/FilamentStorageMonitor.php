@@ -136,6 +136,7 @@ final class FilamentStorageMonitor implements Plugin
         string|BackedEnum|Htmlable|Closure|null $icon = null,
         bool|Closure $isVisible = true,
         int|float|string|null $capacity = null,
+        bool $bucketMetrics = false,
     ): self {
         /** @var array<string, mixed>|null $config */
         $config = config("filesystems.disks.{$name}");
@@ -149,7 +150,7 @@ final class FilamentStorageMonitor implements Plugin
         }
 
         if (($config['driver'] ?? null) === 's3') {
-            return $this->addS3Disk($name, $config, $label, $color, $icon, $isVisible, $capacity);
+            return $this->addS3Disk($name, $config, $label, $color, $icon, $isVisible, $capacity, $bucketMetrics);
         }
 
         $root = $config['root'] ?? null;
@@ -202,6 +203,7 @@ final class FilamentStorageMonitor implements Plugin
         string|BackedEnum|Htmlable|Closure|null $icon,
         bool|Closure $isVisible,
         int|float|string|null $capacity,
+        bool $bucketMetrics,
     ): self {
         $bucket = $config['bucket'] ?? config('filament-storage-monitor.r2.bucket');
 
@@ -216,7 +218,7 @@ final class FilamentStorageMonitor implements Plugin
         $prefix = is_string($config['root'] ?? null) ? trim($config['root'], '/') : '';
         $path = 's3://'.$bucket.($prefix !== '' ? '/'.$prefix : '');
 
-        $calculator = $this->r2Calculator($config, $bucket, $prefix);
+        $calculator = $this->r2Calculator($config, $bucket, $prefix, $bucketMetrics);
 
         if (! $calculator instanceof R2Calculator) {
             try {
@@ -242,11 +244,11 @@ final class FilamentStorageMonitor implements Plugin
     /**
      * @param  array<string, mixed>  $config
      */
-    private function r2Calculator(array $config, string $bucket, string $prefix): ?R2Calculator
+    private function r2Calculator(array $config, string $bucket, string $prefix, bool $bucketMetrics): ?R2Calculator
     {
         $endpoint = $config['endpoint'] ?? null;
 
-        if (! is_string($endpoint) || $prefix !== '') {
+        if (! is_string($endpoint) || ($prefix !== '' && ! $bucketMetrics)) {
             return null;
         }
 

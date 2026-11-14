@@ -288,6 +288,80 @@ test('laravelDisk() falls back to listing when the R2 token is missing', functio
         ->and($calculator->getUsedSpace())->toBe(1024.0);
 });
 
+test('laravelDisk() uses bucket metrics for a prefixed R2 bucket when enabled', function () {
+    Cache::flush();
+
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => 'hls',
+    ]);
+
+    Http::fake([
+        'api.cloudflare.com/*' => Http::response([
+            'data' => [
+                'viewer' => [
+                    'accounts' => [[
+                        'r2StorageAdaptiveGroups' => [[
+                            'max' => ['payloadSize' => 100, 'metadataSize' => 4],
+                        ]],
+                    ]],
+                ],
+            ],
+        ]),
+    ]);
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2', bucketMetrics: true);
+
+    $calculator = $plugin->getDisks()->first()->getCalculator();
+
+    expect($plugin->getDisks()->first()->getPath())->toBe('s3://media/hls')
+        ->and($calculator)->toBeInstanceOf(R2Calculator::class)
+        ->and($calculator->getUsedSpace())->toBe(104.0);
+
+    Http::assertSent(fn (Request $request): bool => $request['variables']['bucketName'] === 'media');
+});
+
+test('laravelDisk() falls back to listing for a prefixed R2 bucket without bucket metrics', function () {
+    config()->set('filament-storage-monitor.r2.api_token', 'token');
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => 'hls',
+    ]);
+
+    Storage::fake('r2');
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2');
+
+    expect($plugin->getDisks()->first()->getCalculator())->toBeInstanceOf(BucketCalculator::class);
+});
+
+test('laravelDisk() lists a prefixed R2 bucket without a token even when bucket metrics are enabled', function () {
+    config()->set('filament-storage-monitor.r2.api_token', null);
+    config()->set('filesystems.disks.r2', [
+        'driver' => 's3',
+        'endpoint' => 'https://abc123.r2.cloudflarestorage.com',
+        'bucket' => 'media',
+        'root' => 'hls',
+    ]);
+
+    Storage::fake('r2');
+
+    $plugin = FilamentStorageMonitor::make()
+        ->cacheResults(false)
+        ->laravelDisk('r2', bucketMetrics: true);
+
+    expect($plugin->getDisks()->first()->getCalculator())->toBeInstanceOf(BucketCalculator::class);
+});
+
 test('laravelDisk() lists a prefixed R2 bucket instead of using bucket metrics', function () {
     config()->set('filament-storage-monitor.r2.api_token', 'token');
     config()->set('filesystems.disks.r2', [
