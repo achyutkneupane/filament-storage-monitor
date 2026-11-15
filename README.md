@@ -187,6 +187,34 @@ php artisan vendor:publish --tag=filament-storage-monitor-config
 > [!NOTE]
 > Cloudflare's storage dataset is sampled and may lag actual usage. Retention is 31 days, values are not billing-grade, and a new bucket may have no sample yet, which renders an error row.
 
+#### Choosing Where Usage Comes From
+
+| Backend | Used space source | Prefix-accurate |
+|---------|-------------------|-----------------|
+| Cloudflare R2 | GraphQL analytics when a token is configured | Bucket-wide only |
+| AWS S3 | Object listing | Yes |
+| MinIO | Object listing | Yes |
+| Wasabi / Backblaze B2 / Spaces | Object listing | Yes |
+
+R2 is the only backend with provider metrics today. AWS CloudWatch, MinIO Prometheus, S3 Inventory, and GCS/Azure metrics are not implemented.
+
+Credentials and permissions:
+
+| Backend | Env | Permission |
+|---------|-----|------------|
+| R2 S3 API | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_REGION` | `s3:ListBucket` when listing |
+| R2 analytics | `CLOUDFLARE_API_TOKEN`, optional `R2_ACCOUNT_ID` | Account Analytics Read |
+| AWS S3 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_DEFAULT_REGION` | `s3:ListBucket` |
+| MinIO | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_ENDPOINT`, `MINIO_BUCKET`, `MINIO_REGION` | Bucket list access |
+
+For buckets with millions of objects or terabytes of data, do not calculate usage by listing inside a request:
+
+1. **R2:** configure `CLOUDFLARE_API_TOKEN` and use analytics.
+2. **AWS S3 / MinIO / other S3-compatible stores:** compute usage in a scheduled command or queue job, cache it, and read that number through a custom calculator. The first scan never blocks a dashboard request.
+3. **If listing is unavoidable:** raise the cache TTL and use deferred rows. Deferral only hides latency; the server still walks every object and may hit PHP's execution limit.
+
+A large bucket can report a fresh value only as often as its scheduled scan runs. That is the tradeoff for never blocking the dashboard.
+
 #### Capacity Quotas
 
 `capacity()` accepts bytes or a human-readable value. Units are binary (1024), matching the widget's formatter: `K`, `M`, `G`, `T`, `P`, with an optional `B` or `iB` suffix. Bare numbers are bytes.

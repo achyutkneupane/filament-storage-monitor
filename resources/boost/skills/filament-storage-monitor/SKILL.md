@@ -27,6 +27,7 @@ It auto-registers a Filament dashboard widget (once disks or directories are con
 - Prefer `laravelDisk('public')`/`laravelDisk('local')` for local disks that have `filesystems.disks.<name>.root`.
 - `laravelDisk('s3')` is supported and needs no local `root`; `root` is used as the object key prefix. Used space is listed from the bucket. Pass `capacity: '100G'` to show a percentage; without it the row shows used space only.
 - Cloudflare R2 analytics is used automatically when the disk endpoint ends in `.r2.cloudflarestorage.com`, `CLOUDFLARE_API_TOKEN` is set with Account Analytics Read, and `root` is empty. Missing token/account falls back to listing. Analytics errors render an error row and never trigger a listing scan.
+- R2 is the only provider with built-in provider metrics. AWS S3, MinIO, Wasabi, B2, and Spaces list objects.
 - With a non-empty R2 `root`, pass `bucketMetrics: true` only when the bucket is dedicated to that prefix. The displayed number is bucket-wide while the path still shows the prefix.
 - Rows render lazily by default: each visible row loads independently and shows a skeleton until its size is ready. Deferred rendering does not shorten the server-side scan.
 - Use `capacity('10G')` / `capacity(10485760)` / `capacity(null)` to set, override, or clear a quota. Units are binary: K/M/G/T/P, optional B or iB suffix, bare numbers are bytes. Invalid capacity throws in strict mode and renders an error row otherwise.
@@ -43,6 +44,7 @@ It auto-registers a Filament dashboard widget (once disks or directories are con
 - Bucket listing requires `s3:ListBucket`; versioned buckets count current versions only, and incomplete multipart uploads are not counted. Each scan is one list request per 1000 objects, so use the cache.
 - R2 analytics is bucket-level: with a non-empty `root` prefix the plugin lists objects unless `bucketMetrics: true` is set. Values are sampled, may lag, retain 31 days, and are not billing-grade. New buckets may have no sample yet; the row shows an error until data exists.
 - Deferred rows show a skeleton with label/icon/path. One request per visible row, loaded in parallel. A long listing may still hit PHP's execution limit.
+- For TB-scale S3/MinIO buckets, do not use synchronous listing. Run a scheduled scan or queue job, cache the byte total, and provide a custom calculator. R2 is the only provider with built-in metrics.
 - R2 account ID comes from the endpoint first label; `R2_ACCOUNT_ID` overrides it. Jurisdiction endpoints use `eu_`, `us_`, or `fedramp_` before the bucket name in analytics.
 - `addDirectory()` accepts a `Directory` DTO or `addDisk`-style path parameters; directory rows show used + total and omit free space (a partition concept that is identical across folders).
 - Directory size calculation walks the filesystem, so it is cached via `cacheResults()` (default `true`, 300s TTL); cached values may be up to the TTL stale.
@@ -211,6 +213,8 @@ Disk::make('custom')->path('/')->calculator(new MyCalculator());
 - Don’t set a `root` prefix and expect R2 bucket-level analytics without `bucketMetrics: true`; the plugin lists objects by default so the value matches the prefix.
 - Don’t enable `bucketMetrics` on a shared bucket; the number includes objects outside the prefix.
 - Don’t expect deferred rows to speed up the server-side scan; they only keep the dashboard responsive while it runs.
+- Don’t point the widget at a multi-terabyte S3/MinIO bucket expecting listing to finish inside a request. Precompute the size or use R2 analytics.
+- Don’t grant the R2 analytics token more than Account Analytics Read.
 - Don’t grant R2 analytics more than Account Analytics Read.
 - Don’t assume `capacity()` enforces a limit; it only changes the displayed total.
 
