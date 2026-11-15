@@ -520,6 +520,53 @@ test('per-item deferred loading overrides the plugin default', function () {
     ]);
 });
 
+test('laravelDisk() accepts a defer parameter', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->laravelDisk('local', label: 'Local', defer: false);
+
+    expect($plugin->getDisks()->first()->getDefer())->toBeFalse();
+});
+
+test('laravelDisk() applies a defer parameter to s3 disks', function () {
+    config()->set('filesystems.disks.s3', [
+        'driver' => 's3',
+        'bucket' => 'media',
+        'root' => '',
+    ]);
+
+    Storage::fake('s3');
+
+    $plugin = FilamentStorageMonitor::make()
+        ->laravelDisk('s3', label: 'S3', defer: true);
+
+    expect($plugin->getDisks()->first()->getDefer())->toBeTrue();
+});
+
+test('addDisk() and addDirectory() accept defer parameters', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->addDisk('/', label: 'Local', defer: false)
+        ->addDirectory('/', label: 'Uploads', defer: true);
+
+    expect($plugin->getDisks()->first()->getDefer())->toBeFalse()
+        ->and($plugin->getDirectories()->first()->getDefer())->toBeTrue();
+});
+
+test('defer parameters accept closures', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->laravelDisk('local', defer: fn (): bool => false)
+        ->addDirectory('/', label: 'Uploads', defer: fn (): bool => true);
+
+    expect($plugin->getDisks()->first()->getDefer())->toBeFalse()
+        ->and($plugin->getDirectories()->first()->getDefer())->toBeTrue();
+});
+
+test('addDirectory() applies a defer parameter to a directory instance', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->addDirectory(Directory::make('uploads')->path('/'), defer: true);
+
+    expect($plugin->getDirectories()->first()->getDefer())->toBeTrue();
+});
+
 test('finds a visible item by kind and index', function () {
     $plugin = FilamentStorageMonitor::make()
         ->add(Disk::make('visible')->path('/'))

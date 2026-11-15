@@ -105,6 +105,7 @@ final class FilamentStorageMonitor implements Plugin
         string|BackedEnum|Htmlable|Closure|null $icon = null,
         bool|Closure $isVisible = true,
         ?StorageCalculator $calculator = null,
+        bool|Closure|null $defer = null,
     ): self {
         $directory = $path instanceof Directory
             ? $path
@@ -115,6 +116,10 @@ final class FilamentStorageMonitor implements Plugin
                 ->color($color)
                 ->icon($icon)
                 ->calculator($calculator);
+
+        if ($defer !== null) {
+            $directory->defer($defer);
+        }
 
         return $this->add($directory);
     }
@@ -129,6 +134,7 @@ final class FilamentStorageMonitor implements Plugin
         string|BackedEnum|Htmlable|Closure|null $icon = null,
         bool|Closure $isVisible = true,
         ?StorageCalculator $calculator = null,
+        bool|Closure|null $defer = null,
     ): self {
         $newDiskId = $this->disks->count() + 1;
 
@@ -138,7 +144,8 @@ final class FilamentStorageMonitor implements Plugin
             ->label($label)
             ->color($color)
             ->icon($icon)
-            ->calculator($calculator);
+            ->calculator($calculator)
+            ->defer($defer);
 
         return $this->add($disk);
     }
@@ -154,6 +161,7 @@ final class FilamentStorageMonitor implements Plugin
         bool|Closure $isVisible = true,
         int|float|string|null $capacity = null,
         bool $bucketMetrics = false,
+        bool|Closure|null $defer = null,
     ): self {
         /** @var array<string, mixed>|null $config */
         $config = config("filesystems.disks.{$name}");
@@ -163,11 +171,11 @@ final class FilamentStorageMonitor implements Plugin
             $error = __('filament-storage-monitor::plugin.errors.disk_not_found', ['name' => $name]);
             $this->abortIfStrict($isStrict, $error);
 
-            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error));
+            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error, defer: $defer));
         }
 
         if (($config['driver'] ?? null) === 's3') {
-            return $this->addS3Disk($name, $config, $label, $color, $icon, $isVisible, $capacity, $bucketMetrics);
+            return $this->addS3Disk($name, $config, $label, $color, $icon, $isVisible, $capacity, $bucketMetrics, $defer);
         }
 
         $root = $config['root'] ?? null;
@@ -176,10 +184,10 @@ final class FilamentStorageMonitor implements Plugin
             $error = __('filament-storage-monitor::plugin.errors.root_not_found', ['name' => $name]);
             $this->abortIfStrict($isStrict, $error);
 
-            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error));
+            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error, defer: $defer));
         }
 
-        return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $root));
+        return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $root, defer: $defer));
     }
 
     /** @return Collection<int, Disk> */
@@ -268,6 +276,7 @@ final class FilamentStorageMonitor implements Plugin
         bool|Closure $isVisible,
         int|float|string|null $capacity,
         bool $bucketMetrics,
+        bool|Closure|null $defer = null,
     ): self {
         $bucket = $config['bucket'] ?? config('filament-storage-monitor.r2.bucket');
 
@@ -275,7 +284,7 @@ final class FilamentStorageMonitor implements Plugin
             $error = __('filament-storage-monitor::plugin.errors.bucket_not_found', ['name' => $name]);
             $this->abortIfStrict($this->isStrict(), $error);
 
-            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error));
+            return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $name, error: $error, defer: $defer));
         }
 
         $bucket = trim($bucket);
@@ -294,12 +303,12 @@ final class FilamentStorageMonitor implements Plugin
                     throw $e;
                 }
 
-                return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path, error: $e->getMessage()));
+                return $this->add($this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path, error: $e->getMessage(), defer: $defer));
             }
         }
 
         return $this->add(
-            $this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path)
+            $this->makeDisk($name, $label, $color, $icon, $isVisible, path: $path, defer: $defer)
                 ->calculator($calculator)
                 ->capacity($capacity)
         );
@@ -356,6 +365,7 @@ final class FilamentStorageMonitor implements Plugin
         bool|Closure $isVisible,
         string $path,
         array|string|null $error = null,
+        bool|Closure|null $defer = null,
     ): Disk {
         return Disk::make($name)
             ->visible($isVisible)
@@ -363,7 +373,8 @@ final class FilamentStorageMonitor implements Plugin
             ->color($color)
             ->icon($icon)
             ->path($path)
-            ->error($error);
+            ->error($error)
+            ->defer($defer);
     }
 
     private function guardCapacity(MonitoredItem $item): void
