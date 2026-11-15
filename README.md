@@ -320,12 +320,77 @@ The default TTL keeps the widget responsive while still reflecting real usage wi
 
 ### Deferred Rows
 
-The widget renders every row header first, then loads each row's sizes in a separate lazy Livewire request. Slow disks keep a skeleton with the label, icon, path, and a screen-reader “Calculating…” message while fast rows fill in immediately.
+By default, the widget renders every row header immediately, then loads each row's sizes in its own Livewire `defer` request. Slow disks keep a skeleton with the label, icon, path, and a screen-reader “Calculating…” message while fast rows fill in first.
 
-- Each visible row makes one request; rows load in parallel and do not block each other.
-- Rows inside a collapsed section are not loaded until the section is expanded.
+- `defer` starts after the page loads; it does not wait for the row to enter the viewport.
+- Rows load in parallel and do not block each other.
 - Header rendering never touches a calculator.
-- Server cost is unchanged: a slow listing still takes as long and may hit PHP's execution limit. Fix slow storage with R2 analytics or better caching, not only deferred rendering.
+- `lazy()` still controls the whole widget. `defer` controls individual rows.
+
+#### Bulk default
+
+```php
+FilamentStorageMonitor::make()
+    ->deferRows(false) // render every row eagerly
+    ->laravelDisk('local', label: 'Project');
+```
+
+```php
+FilamentStorageMonitor::make()
+    ->deferRows() // deferred is the default
+    ->laravelDisk('local', label: 'Project');
+```
+
+`deferRows()` accepts a closure:
+
+```php
+->deferRows(fn (): bool => ! app()->isLocal())
+```
+
+Resolution happens at render time, so call order does not matter.
+
+#### Per disk or directory
+
+```php
+use AchyutN\FilamentStorageMonitor\DTO\Directory;
+use AchyutN\FilamentStorageMonitor\DTO\Disk;
+
+Disk::make('local')->path('/')->defer(false);
+Directory::make('uploads')->path('/var/www/storage')->defer(true);
+```
+
+`defer(null)` clears the override and falls back to the plugin default.
+
+#### Parameters
+
+```php
+FilamentStorageMonitor::make()
+    ->laravelDisk('local', label: 'Project', defer: false)
+    ->addDisk('/', label: 'Root', defer: false)
+    ->addDirectory('/var/www/storage', label: 'Uploads', defer: true);
+```
+
+All three accept a closure. A non-null `defer` on `addDirectory()` also applies when you pass a `Directory` instance, even though presentation parameters are ignored for that instance.
+
+An item override always wins over `deferRows()`.
+
+#### Mixed example
+
+Eager local rows, deferred slow bucket:
+
+```php
+FilamentStorageMonitor::make()
+    ->deferRows() // default: wait
+    ->laravelDisk('local', label: 'Project', defer: false)
+    ->laravelDisk(
+        name: 'r2',
+        label: 'R2 HLS',
+        defer: true,
+        bucketMetrics: true,
+    );
+```
+
+Do not make a slow row eager. Eager rows render inside the parent request and block the whole widget header. Deferred rows still run the full server-side scan; the skeleton only changes perceived speed.
 
 ### Authorization & Visibility
 

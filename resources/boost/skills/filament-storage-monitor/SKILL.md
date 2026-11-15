@@ -29,7 +29,9 @@ It auto-registers a Filament dashboard widget (once disks or directories are con
 - Cloudflare R2 analytics is used automatically when the disk endpoint ends in `.r2.cloudflarestorage.com`, `CLOUDFLARE_API_TOKEN` is set with Account Analytics Read, and `root` is empty. Missing token/account falls back to listing. Analytics errors render an error row and never trigger a listing scan.
 - R2 is the only provider with built-in provider metrics. AWS S3, MinIO, Wasabi, B2, and Spaces list objects.
 - With a non-empty R2 `root`, pass `bucketMetrics: true` only when the bucket is dedicated to that prefix. The displayed number is bucket-wide while the path still shows the prefix.
-- Rows render lazily by default: each visible row loads independently and shows a skeleton until its size is ready. Deferred rendering does not shorten the server-side scan.
+- Rows render lazily by default: each row loads independently after the page loads and shows a skeleton until its size is ready. Deferred rendering does not shorten the server-side scan.
+- Use `deferRows(false)` to make rows eager by default, `defer(false)` on a `Disk`/`Directory`, or `defer: false` on `laravelDisk()`/`addDisk()`/`addDirectory()`. Item values override the plugin default. Null inherits.
+- Keep slow rows deferred and fast local rows eager. Never make a slow listing eager; it blocks the whole widget render.
 - Use `capacity('10G')` / `capacity(10485760)` / `capacity(null)` to set, override, or clear a quota. Units are binary: K/M/G/T/P, optional B or iB suffix, bare numbers are bytes. Invalid capacity throws in strict mode and renders an error row otherwise.
 - Use `visible()` / per-disk `isVisible` closures to restrict server storage info to authorized users.
 - Use `throwException()` only when you want missing/invalid disks to fail loudly (useful in local/dev).
@@ -43,7 +45,9 @@ It auto-registers a Filament dashboard widget (once disks or directories are con
 - `laravelDisk($name)` resolves `config("filesystems.disks.$name.root")` for local drivers; if it’s missing the widget will show an error row (or throw in strict mode). S3 drivers are detected first and do not require `root`.
 - Bucket listing requires `s3:ListBucket`; versioned buckets count current versions only, and incomplete multipart uploads are not counted. Each scan is one list request per 1000 objects, so use the cache.
 - R2 analytics is bucket-level: with a non-empty `root` prefix the plugin lists objects unless `bucketMetrics: true` is set. Values are sampled, may lag, retain 31 days, and are not billing-grade. New buckets may have no sample yet; the row shows an error until data exists.
-- Deferred rows show a skeleton with label/icon/path. One request per visible row, loaded in parallel. A long listing may still hit PHP's execution limit.
+- Deferred rows show a skeleton with label/icon/path. One request per visible row, loaded in parallel after page load. A long listing may still hit PHP's execution limit.
+- `defer` starts after page load, not on viewport entry. Collapsed sections still load their deferred rows.
+- Eager rows (`defer: false`, `defer(false)`, or `deferRows(false)`) render inside the parent request. Only use eager for fast local disks.
 - For TB-scale S3/MinIO buckets, do not use synchronous listing. Run a scheduled scan or queue job, cache the byte total, and provide a custom calculator. R2 is the only provider with built-in metrics.
 - R2 account ID comes from the endpoint first label; `R2_ACCOUNT_ID` overrides it. Jurisdiction endpoints use `eu_`, `us_`, or `fedramp_` before the bucket name in analytics.
 - `addDirectory()` accepts a `Directory` DTO or `addDisk`-style path parameters; directory rows show used + total and omit free space (a partition concept that is identical across folders).
@@ -125,6 +129,17 @@ FilamentStorageMonitor::make()
 ```
 
 The row still shows `s3://bucket/prefix`; the used value covers the whole bucket. Only safe on a dedicated bucket.
+
+### Control eager vs deferred rows
+
+```php
+FilamentStorageMonitor::make()
+    ->deferRows() // default: rows wait
+    ->laravelDisk('local', label: 'Project', defer: false)
+    ->laravelDisk('r2', label: 'R2 HLS', defer: true, bucketMetrics: true);
+```
+
+Bulk default: `deferRows(false)` makes every row eager. Per item: `Disk::make('local')->defer(false)`, `Directory::make('uploads')->defer(true)`, or the `defer:` parameter on `laravelDisk()`, `addDisk()`, `addDirectory()`. `null` inherits the plugin default.
 
 ### Strict mode in local/dev only
 
@@ -212,7 +227,8 @@ Disk::make('custom')->path('/')->calculator(new MyCalculator());
 - Don’t expect total/free/percentage from an S3 disk without a `capacity`; only used space can be measured.
 - Don’t set a `root` prefix and expect R2 bucket-level analytics without `bucketMetrics: true`; the plugin lists objects by default so the value matches the prefix.
 - Don’t enable `bucketMetrics` on a shared bucket; the number includes objects outside the prefix.
-- Don’t expect deferred rows to speed up the server-side scan; they only keep the dashboard responsive while it runs.
+- Don’t make a slow bucket eager with `defer: false`; it blocks the parent widget render.
+- Don’t expect `defer` to reduce server work or avoid execution limits.
 - Don’t point the widget at a multi-terabyte S3/MinIO bucket expecting listing to finish inside a request. Precompute the size or use R2 analytics.
 - Don’t grant the R2 analytics token more than Account Analytics Read.
 - Don’t grant R2 analytics more than Account Analytics Read.
