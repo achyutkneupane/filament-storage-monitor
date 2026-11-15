@@ -10,14 +10,24 @@
             'fi-truncate-path-list' => $truncatePath,
         ])>
             @foreach($items as $item)
-                <livewire:storage-monitor-row
-                    :kind="$item['kind']"
-                    :index="$item['index']"
-                    :truncate="$truncatePath"
-                    :compact="$isCompact"
-                    :key="$item['kind'].'-'.$item['index']"
-                    lazy
-                />
+                @if ($item['defer'])
+                    <livewire:storage-monitor-row
+                        :kind="$item['kind']"
+                        :index="$item['index']"
+                        :truncate="$truncatePath"
+                        :compact="$isCompact"
+                        :key="$item['kind'].'-'.$item['index']"
+                        defer
+                    />
+                @else
+                    <livewire:storage-monitor-row
+                        :kind="$item['kind']"
+                        :index="$item['index']"
+                        :truncate="$truncatePath"
+                        :compact="$isCompact"
+                        :key="$item['kind'].'-'.$item['index']"
+                    />
+                @endif
             @endforeach
         </div>
     </x-filament::section>

@@ -489,8 +489,34 @@ test('returns visible item descriptors without calculating', function () {
         ->addDirectory(Directory::make('secret')->path('/')->visible(false));
 
     expect($plugin->getVisibleItems())->toBe([
-        ['kind' => 'disk', 'index' => 0],
-        ['kind' => 'directory', 'index' => 0],
+        ['kind' => 'disk', 'index' => 0, 'defer' => true],
+        ['kind' => 'directory', 'index' => 0, 'defer' => true],
+    ]);
+});
+
+test('defers rows by default and allows a bulk override', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->add(Disk::make('local')->path('/'));
+
+    expect($plugin->shouldDeferRows())->toBeTrue()
+        ->and($plugin->getVisibleItems()[0]['defer'])->toBeTrue();
+
+    $plugin->deferRows(false);
+
+    expect($plugin->shouldDeferRows())->toBeFalse()
+        ->and($plugin->getVisibleItems()[0]['defer'])->toBeFalse()
+        ->and(FilamentStorageMonitor::make()->deferRows(fn (): bool => false)->shouldDeferRows())->toBeFalse();
+});
+
+test('per-item deferred loading overrides the plugin default', function () {
+    $plugin = FilamentStorageMonitor::make()
+        ->deferRows(false)
+        ->add(Disk::make('eager')->path('/'))
+        ->add(Disk::make('deferred')->path('/')->defer(true));
+
+    expect($plugin->getVisibleItems())->toBe([
+        ['kind' => 'disk', 'index' => 0, 'defer' => false],
+        ['kind' => 'disk', 'index' => 1, 'defer' => true],
     ]);
 });
 

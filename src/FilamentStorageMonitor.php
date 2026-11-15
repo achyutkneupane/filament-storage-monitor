@@ -47,6 +47,8 @@ final class FilamentStorageMonitor implements Plugin
     /** @var Collection<int, Directory> */
     private Collection $directories;
 
+    private bool|Closure $deferRows = true;
+
     public function __construct()
     {
         $this->disks = new Collection();
@@ -186,20 +188,32 @@ final class FilamentStorageMonitor implements Plugin
         return $this->disks;
     }
 
-    /** @return array<int, array{kind: string, index: int}> */
+    /** @return array<int, array{kind: string, index: int, defer: bool}> */
     public function getVisibleItems(): array
     {
         $items = [];
 
         foreach ($this->disks->filter(fn (Disk $disk): bool => $disk->isVisible())->values() as $index => $disk) {
-            $items[] = ['kind' => 'disk', 'index' => $index];
+            $items[] = ['kind' => 'disk', 'index' => $index, 'defer' => $disk->getDefer() ?? $this->shouldDeferRows()];
         }
 
         foreach ($this->directories->filter(fn (Directory $directory): bool => $directory->isVisible())->values() as $index => $directory) {
-            $items[] = ['kind' => 'directory', 'index' => $index];
+            $items[] = ['kind' => 'directory', 'index' => $index, 'defer' => $directory->getDefer() ?? $this->shouldDeferRows()];
         }
 
         return $items;
+    }
+
+    public function deferRows(bool|Closure $condition = true): self
+    {
+        $this->deferRows = $condition;
+
+        return $this;
+    }
+
+    public function shouldDeferRows(): bool
+    {
+        return (bool) $this->evaluate($this->deferRows);
     }
 
     public function findItem(string $kind, int $index): Disk|Directory|null

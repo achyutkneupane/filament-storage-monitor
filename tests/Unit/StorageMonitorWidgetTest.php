@@ -28,6 +28,6 @@ test('builds widget rows without calculating storage', function () {
     $data = (new ReflectionMethod($widget, 'getViewData'))->invoke($widget);
 
     expect($data['items'])->toBe([
-        ['kind' => 'disk', 'index' => 0],
+        ['kind' => 'disk', 'index' => 0, 'defer' => true],
     ]);
 });

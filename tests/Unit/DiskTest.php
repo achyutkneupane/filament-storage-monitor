@@ -44,3 +44,16 @@ it('wraps the calculator only when a capacity is set', function () {
     expect($disk->getCalculator())->toBeInstanceOf(CapacityCalculator::class)
         ->and($disk->getCalculator()->getTotalSpace())->toBe(1073741824.0);
 });
+
+it('inherits deferred loading by default', function () {
+    expect(Disk::make('local')->path('/')->getDefer())->toBeNull();
+});
+
+it('can override deferred loading', function () {
+    $disk = Disk::make('local')->path('/');
+
+    expect($disk->defer()->getDefer())->toBeTrue()
+        ->and($disk->defer(false)->getDefer())->toBeFalse()
+        ->and($disk->defer(fn (): bool => true)->getDefer())->toBeTrue()
+        ->and($disk->defer(null)->getDefer())->toBeNull();
+});

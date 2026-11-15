@@ -6,6 +6,7 @@ namespace AchyutN\FilamentStorageMonitor\DTO;
 
 use AchyutN\FilamentStorageMonitor\Concerns\CanBeHidden;
 use AchyutN\FilamentStorageMonitor\Concerns\HasError;
+use AchyutN\FilamentStorageMonitor\Concerns\IsDeferred;
 use AchyutN\FilamentStorageMonitor\Contracts\MonitoredDisk;
 use AchyutN\FilamentStorageMonitor\Contracts\StorageCalculator;
 use Filament\Schemas\Components\Concerns\HasLabel;
@@ -22,6 +23,7 @@ abstract class MonitoredItem implements MonitoredDisk
     use HasError;
     use HasIcon;
     use HasLabel;
+    use IsDeferred;
 
     protected string $path = '/';
 

@@ -35,3 +35,12 @@ it('tracks a custom calculator', function () {
     expect($directory->getCalculator())->toBe($calculator)
         ->and($directory->hasCalculator())->toBeTrue();
 });
+
+it('can override deferred loading', function () {
+    $directory = Directory::make('uploads')->path('/');
+
+    expect($directory->getDefer())->toBeNull()
+        ->and($directory->defer()->getDefer())->toBeTrue()
+        ->and($directory->defer(false)->getDefer())->toBeFalse()
+        ->and($directory->defer(fn (): bool => false)->getDefer())->toBeFalse();
+});
