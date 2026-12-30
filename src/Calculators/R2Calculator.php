@@ -21,13 +21,16 @@ query R2Storage($accountTag: string!, $startDate: Time, $endDate: Time, $bucketN
                     datetime_leq: $endDate
                     bucketName: $bucketName
                 }
-                orderBy: [datetime_DESC]
+                orderBy: [datetimeHour_DESC]
             ) {
                 max {
                     payloadSize
                     metadataSize
                     objectCount
                     uploadCount
+                }
+                dimensions {
+                    datetimeHour
                 }
             }
         }

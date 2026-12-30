@@ -58,7 +58,9 @@ test('sends a bearer-authenticated GraphQL request', function () {
             && $request['variables']['bucketName'] === 'media'
             && is_string($request['variables']['startDate'] ?? null)
             && is_string($request['variables']['endDate'] ?? null)
-            && str_contains((string) $request['query'], 'r2StorageAdaptiveGroups');
+            && str_contains((string) $request['query'], 'r2StorageAdaptiveGroups')
+            && str_contains((string) $request['query'], 'orderBy: [datetimeHour_DESC]')
+            && ! str_contains((string) $request['query'], 'orderBy: [datetime_DESC]');
     });
 });
 
